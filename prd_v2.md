@@ -1,59 +1,95 @@
 # Product Requirement Document (PRD) v2.0
-## QuickPOS Multi-Store & Multi-Role System (Gacoan / FamilyMart Style)
+## QuickPOS Multi-Store & Hybrid Multi-Role System (Firebase Cloud + SQFlite Offline Backup)
 
 ---
 
 | Parameter | Keterangan |
 | :--- | :--- |
-| **Nama Produk** | QuickPOS Mobile & Kiosk (Multi-Store & Express Cashier) |
-| **Versi Dokumen** | 2.0.0 |
+| **Nama Produk** | QuickPOS Mobile & Kiosk (Hybrid Cloud & Offline-First POS) |
+| **Versi Dokumen** | 2.1.0 |
 | **Tanggal Revisi** | 23 Agustus 2026 |
 | **Status** | Approved for Development |
 | **Target Platform** | Android, iOS, Web & Desktop |
-| **Tech Stack** | Flutter (Dart), SQFlite (SQLite), Provider / Riverpod |
+| **Tech Stack** | Flutter (Dart), Firebase (Firestore & Auth), SQFlite (SQLite Backup), Provider |
+| **Arsitektur DB** | Hybrid Dual Database (Firebase Online Primary + SQFlite Offline Backup/Sync) |
 | **Inspirasi UI/UX** | Express Checkout POS (Mie Gacoan, FamilyMart, Lawson) |
 
 ---
 
 ## 1. Ringkasan Eksekutif & Identifikasi Perubahan (Executive Summary)
 
-### 1.1 Latar Belakang & Tujuan Update v2.0
-Pada versi 1.0, aplikasi QuickPOS berfokus pada kasir tunggal offline-first. Dalam pembaruan v2.0 ini, sistem dikembangkan untuk mendukung ekspansi rantai usaha/cabang toko (Multi-Store) dengan arsitektur **3 Role Utama** (`Admin`, `User`, `Kasir`) serta mode kasir cepat (Express Kiosk / POS) layaknya gerai modern seperti **Mie Gacoan** atau **FamilyMart**.
+### 1.1 Latar Belakang & Tujuan Update v2.1
+Pada pembaruan v2.1 ini, aplikasi QuickPOS meningkatkan keandalan sistem dari sekadar offline-first lokal menjadi **Hybrid Cloud Architecture (Firebase + SQFlite)**. 
+- **Firebase Cloud Firestore & Firebase Auth** digunakan sebagai database utama online real-time untuk mendukung multi-role (`Admin`, `User`, `Kasir`), multi-toko (multi-device multi-branch sync), serta autentikasi aman secara tersentralisasi.
+- **SQFlite** difungsikan sebagai **Database Cadangan (Offline Backup Engine)**. Ketika koneksi internet terputus (offline) di gerai toko, transaksi dan operasional kasir tetap berjalan lancar 100% tanpa hambatan dengan menyimpan data secara lokal, dan akan melakukan **Auto-Synchronization** ke Firebase begitu jaringan internet kembali aktif.
 
-### 1.2 Pilar Utama Fitur v2.0
-1. **Sistem 3 Role (Role-Based Access Control / RBAC)**:
-   - **Admin**: Akses penuh, manajemen cabang/toko (CRUD Toko), alokasi kuota kasir (1-3 kasir per toko), manajemen pengguna, katalog master, dan laporan gabungan.
-   - **Kasir**: Operasional transaksi cepat (Pilih barang $\rightarrow$ Pembayaran $\rightarrow$ Cetak Struk), locked ke toko & terminal kasir tertentu.
+### 1.2 Pilar Utama Fitur v2.1
+1. **Arsitektur Hybrid Dual Database (Firebase Cloud + SQFlite Local Backup)**:
+   - **Online Mode**: Real-time sync antar-perangkat (cth: Admin melihat transaksi Kasir 1 & 2 secara live melalui Firestore).
+   - **Offline Mode**: Penanganan transaksi offline via SQFlite lokal tanpa kendala jaringan.
+   - **Background Sync Manager**: Pengiriman otomatis antrean data (`pending_sync`) dari SQFlite ke Firebase saat kembali *online*.
+2. **Sistem 3 Role (Role-Based Access Control / RBAC via Firebase Auth & Firestore)**:
+   - **Admin**: Akses tersentralisasi, CRUD Toko/Cabang, alokasi kuota kasir (1-3 kasir per toko), manajemen pengguna, katalog master, dan laporan multi-cabang real-time.
+   - **Kasir**: Operasional transaksi cepat (Pilih barang $\rightarrow$ Pembayaran $\rightarrow$ Cetak Struk), locked ke Toko & slot terminal kasir (Kasir 1, 2, atau 3).
    - **User**: Pengguna umum / Staf Non-Kasir / Mode Self-Service Kiosk (E-Menu & Draft Order).
-2. **Manajemen Multi-Toko & Kuota Kasir (1 Toko $\rightarrow$ Max 1-3 Kasir)**:
-   - Admin dapat menambah, mengubah, dan menghapus data toko (Toko A, Toko B, dst).
-   - Setiap toko memiliki konfigurasi limit terminal kasir yang fleksibel (bisa 1, 2, atau 3 kasir per toko).
-3. **Sistem Kasir Express & Multi-Payment (Gacoan / FamilyMart Style)**:
+3. **Manajemen Multi-Toko & Kuota Kasir (1 Toko $\rightarrow$ Max 1-3 Kasir)**:
+   - Admin dapat menambah, mengubah, dan menghapus data toko. Limit kasir (1, 2, atau 3) divalidasi baik secara online (Firestore Rules/Provider) maupun offline (SQFlite DAO).
+4. **Sistem Kasir Express & Multi-Payment (Gacoan / FamilyMart Style)**:
    - Antarmuka visual berbasis grid cepat dengan kategori & favorit.
-   - Alur pembayaran komprehensif: **Cash (Tunai)**, **QRIS (Dynamic/Static)**, dan **Payment Gateway** (E-Wallet: GoPay, OVO, Dana, ShopeePay / Bank Transfer / Credit Card).
+   - Pembayaran fleksibel: **Cash (Tunai)**, **QRIS (Dynamic/Static)**, dan **Payment Gateway** (GoPay, OVO, Dana, ShopeePay, Bank VA).
 
 ---
 
-## 2. Arsitektur Role & Hak Akses (User Roles & RBAC)
+## 2. Arsitektur Dual Database & Engine Sinkronisasi (Firebase + SQFlite Engine)
 
 ```mermaid
 graph TD
-    A[Sistem QuickPOS v2.0] --> B[Admin]
+    A[UI Layar Kasir / Admin] --> B[Sync Manager Engine]
+    
+    B -->|Check Connection| C{Internet Online?}
+    
+    C -->|Ya - Online| D[Firebase Cloud Firestore & Auth]
+    C -->|Simpan Lokal Cache| E[SQFlite SQLite DB]
+    
+    C -->|Tidak - Offline| E
+    E -->|Status: pending_sync| F[Queue Transaksi Offline]
+    
+    F -->|Koneksi Pulih| G[Auto Push Sync]
+    G --> D
+    
+    D -->|Realtime Stream| H[Admin Dashboard Multi-Device]
+```
+
+### 2.1 Mekanisme Sinkronisasi Data (Sync Strategy)
+
+| Kondisi Jaringan | Perilaku Firestore (Cloud Primary) | Perilaku SQFlite (Local Backup) | Penanganan Data Transaksi |
+| :--- | :--- | :--- | :--- |
+| **Online (Koneksi Stabil)** | Membaca & menulis data langsung ke Firestore secara real-time. | Menyimpan data sebagai cache cadangan teranyar dengan `sync_status = 'synced'`. | Transaksi tersimpan simultan di Cloud & Cache Lokal. |
+| **Offline (Internet Mati)** | Firestore berada dalam kondisi standby (cache fallback). | Menulis data transaksi baru secara instan ke SQFlite dengan `sync_status = 'pending_sync'`. | Kasir tetap dapat bertransaksi tanpa delay. Transaksi ditandai butuh sinkronisasi. |
+| **Koneksi Kembali Pulih** | Menerima batch payload transaksi dari antrean SQFlite. | Memperbarui kolom `sync_status` dari `'pending_sync'` menjadi `'synced'`. | Data terunggah otomatis ke Cloud tanpa intervensi pengguna. |
+
+---
+
+## 3. Arsitektur Role & Hak Akses (User Roles & RBAC)
+
+```mermaid
+graph TD
+    A[Sistem QuickPOS v2.1] --> B[Admin]
     A --> C[Kasir]
     A --> D[User / Customer]
 
     %% Hak Akses Admin
-    B --> B1[CRUD Toko / Cabang]
+    B --> B1[CRUD Toko / Cabang di Cloud]
     B --> B2[Set Kuota Kasir 1-3 per Toko]
     B --> B3[CRUD User & Assign Role/Toko]
-    B --> B4[Manajemen Katalog Master]
-    B --> B5[Laporan Analytics Multi-Toko]
+    B --> B4[Manajemen Katalog Master Global]
+    B --> B5[Laporan Analytics Multi-Toko Real-Time]
 
     %% Hak Akses Kasir
     C --> C1[Express Checkout POS Grid]
-    C --> C2[Pilih Metode Bayar: Cash/QRIS/Payment Gateway]
+    C --> C2[Metode Bayar: Cash/QRIS/Payment Gateway]
     C --> C3[Cetak Struk Thermal Bluetooth/USB]
-    C --> C4[Kelola Order Active & Hold]
+    C --> C4[Offline Transaction Engine via SQFlite]
 
     %% Hak Akses User
     D --> D1[Mode Self-Service Kiosk / E-Menu]
@@ -61,57 +97,37 @@ graph TD
     D --> D3[Kirim Order ke Terminal Kasir]
 ```
 
-### 2.1 Spesifikasi Matriks Hak Akses (Access Control Matrix)
+### 3.1 Spesifikasi Matriks Hak Akses (Access Control Matrix)
 
 | Fitur / Modul | Admin | Kasir | User (Kiosk/Staf) |
 | :--- | :---: | :---: | :---: |
 | **Manajemen Toko (CRUD Toko)** | ✅ Ya | ❌ Tidak | ❌ Tidak |
 | **Konfigurasi Kuota Kasir (1-3 Slot)** | ✅ Ya | ❌ Tidak | ❌ Tidak |
-| **Manajemen Pengguna & Account** | ✅ Ya | ❌ Tidak | ❌ Tidak |
+| **Manajemen Pengguna & Account (Firebase Auth)** | ✅ Ya | ❌ Tidak | ❌ Tidak |
 | **Manajemen Master Produk & Kategori** | ✅ Ya | ❌ View Only | ❌ View Only |
 | **Akses Terminal Kasir & Transaksi** | ✅ Ya | ✅ Ya (Locked Toko) | ❌ Tidak |
 | **Proses Pembayaran (Cash, QRIS, Gateway)**| ✅ Ya | ✅ Ya | ❌ Hanya Draft |
+| **Mode Offline SQFlite Backup** | ✅ Auto | ✅ Auto | ✅ Auto |
 | **Cetak Struk Transaksi** | ✅ Ya | ✅ Ya | ❌ Tidak |
 | **Laporan Finansial Multi-Toko** | ✅ Ya (Semua Toko) | ❌ Hanya Shift-nya | ❌ Tidak |
-| **Mode E-Menu / Self Kiosk** | ✅ Ya | ✅ Ya | ✅ Ya |
 
 ---
 
-## 3. Manajemen Toko & Kuota Kasir (Store & Terminal Management)
+## 4. Manajemen Toko & Kuota Kasir (Store & Terminal Management)
 
-### 3.1 Aturan Bisnis (Business Rules)
-1. **CRUD Toko**: Admin dapat mendaftarkan Toko baru (Nama Toko, Alamat, No. Telp, Header/Footer Struk, Kuota Max Kasir).
-2. **Pembatasan Terminal Kasir**:
+### 4.1 Aturan Bisnis (Business Rules)
+1. **CRUD Toko Cloud**: Admin dapat mendaftarkan Toko baru di Firebase Firestore (Nama Toko, Kode Toko, Alamat, No. Telp, Kuota Max Kasir: 1, 2, atau 3).
+2. **Pembatasan Terminal Kasir (Validasi Dual Layer)**:
    - Kuota Max Kasir diset per toko: **1, 2, atau 3 Kasir**.
-   - Sistem akan memvalidasi saat pembuatan akun kasir baru. Jika Toko A diset max 2 kasir, maka pembentukan akun kasir ke-3 untuk Toko A akan ditolak oleh validator sistem.
+   - Sistem memvalidasi jumlah akun kasir aktif terdaftar baik di Firestore Collection `users` maupun tabel lokal `users`.
 3. **Isolation Data Toko**:
-   - Setiap transaksi yang terjadi di Terminal Kasir 1 Toko A akan otomatis terasosiasi dengan `store_id = Toko A` dan `cashier_number = 1`.
-
-### 3.2 Diagram Alur Pendaftaran Toko & Kasir (Admin Flow)
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin
-    participant UI as Admin Dashboard
-    participant DB as SQLite Storage
-    
-    Admin->>UI: Input Data Toko Baru (cth: Toko Gacoan Cabang A, Max Kasir: 3)
-    UI->>DB: INSERT INTO stores (name, address, max_cashiers)
-    DB-->>UI: Store ID Registered
-    
-    Admin->>UI: Buat Akun Kasir (Pilih Toko: Cabang A, Assign Slot: Kasir 1)
-    UI->>DB: COUNT(users WHERE store_id = A AND role = 'kasir')
-    DB-->>UI: Current Count = 0 (Limit: 3)
-    UI->>DB: INSERT INTO users (store_id, role, cashier_number, username, pin)
-    DB-->>UI: Akun Kasir 1 Berhasil Dibuat
-```
+   - Setiap transaksi mencantumkan `store_id` dan `cashier_number` (1, 2, atau 3).
 
 ---
 
-## 4. Sistem Kasir Express (Gacoan / FamilyMart Style) & Payment Gateway
+## 5. Sistem Kasir Express (Gacoan / FamilyMart Style) & Payment Gateway
 
-### 4.1 Alur Transaksi Kasir Fast-Checkout
+### 5.1 Alur Transaksi Kasir Fast-Checkout Hybrid
 
 ```mermaid
 flowchart LR
@@ -121,160 +137,78 @@ flowchart LR
     C -->|Metode 2| E[QRIS Dynamic/Static]
     C -->|Metode 3| F[Payment Gateway E-Wallet/Card]
     
-    D -->|Kalkulator Kembalian| G[Konfirmasi Lunas]
+    D -->|Kalkulator Kembalian| G[Simpan Transaksi]
     E -->|Scan QR / Webhook Sim| G
     F -->|Midtrans/Xendit API Ready| G
     
-    G --> H[Cetak Struk & Pengurangan Stok]
+    G -->|Dual Save| H[Write SQFlite Backup & Cloud Firestore]
+    H --> I[Cetak Struk & Sync Real-Time]
 ```
 
-### 4.2 Fitur Detail Antarmuka Kasir (Express POS UI)
-* **Kategori & Visual Product Cards**: Foto produk jelas, nama, harga, badge stok tersisa, filter kategori tab horizontal.
-* **Quick Tap & Addons/Variants**: Pilihan level pedas/topping (seperti di Gacoan: Mie Iblis, Level 1-8) atau ukuran cup (seperti di FamilyMart: Large/Medium, Extra Shot).
-* **Side Cart Realtime**: List belanjaan di sisi kanan dengan shortcut ubah qty, tambah catatan item, serta kalkulasi otomatis subtotal, pajak, dan diskon.
-* **Hold & Recall Order**: Fitur untuk menyimpan sementara pesanan pelanggan jika pelanggan masih memilih pembayaran, sehingga kasir bisa melayani antrean berikutnya.
-
-### 4.3 Integrasi Metode Pembayaran (Multi-Payment System)
-
-#### A. Pembayaran Cash (Tunai)
-- Fitur Tombol Pecahan Uang Cepat (Uang Pas, Rp 10.000, Rp 20.000, Rp 50.000, Rp 100.000).
-- Kalkulator Kembalian Otomatis dengan konfirmasi visual warna hijau jika pembayaran cukup.
-
-#### B. Pembayaran QRIS
-- **Static QRIS**: Menampilkan QR Code toko yang terdaftar di sistem.
-- **Dynamic QRIS**: Generate QR Code secara otomatis yang sudah menyertakan nominal total transaksi secara rinci.
-- Tampilan Modal QRIS dilengkapi timer hitung mundur (countdown 5 menit) dan status "Menunggu Pembayaran / Terverifikasi".
-
-#### C. Payment Gateway (E-Wallet & Bank Transfer)
-- Siap terintegrasi dengan SDK Payment Gateway (contoh: Midtrans, Xendit, atau DOKU).
-- Opsi E-Wallet: GoPay, OVO, DANA, ShopeePay, LinkAja.
-- Opsi Virtual Account / Bank Transfer: BCA, Mandiri, BNI, BRI.
-- Simulasi Callback/Webhook status pembayaran (`pending` $\rightarrow$ `settlement` $\rightarrow$ `expire`).
+### 5.2 Integrasi Metode Pembayaran (Multi-Payment System)
+- **Cash (Tunai)**: Tombol pecahan uang cepat + kalkulator kembalian otomatis.
+- **QRIS**: Dynamic/Static QR code dengan timer countdown.
+- **Payment Gateway**: Integrasi API E-Wallet (GoPay, OVO, DANA, ShopeePay) & Bank Virtual Account dengan callback status.
 
 ---
 
-## 5. Skema Database v2.0 (SQFlite Architecture)
+## 6. Skema Database Hybrid (Firebase Firestore Collections + SQFlite Tables)
 
-### 5.1 Diagram Entitas Relasi (ERD v2.0)
+### 6.1 Koleksi Firebase Cloud Firestore (Primary DB)
 
-```mermaid
-erDiagram
-    STORES ||--o{ USERS : has_staff
-    STORES ||--o{ TRANSACTIONS : records
-    USERS ||--o{ TRANSACTIONS : handles
-    CATEGORIES ||--o{ PRODUCTS : contains
-    PRODUCTS ||--o{ TRANSACTION_ITEMS : included_in
-    TRANSACTIONS ||--|{ TRANSACTION_ITEMS : contains
-
-    STORES {
-        int id PK
-        string code UNIQUE
-        string name
-        string address
-        string phone
-        int max_cashiers "1, 2, atau 3"
-        string created_at
-        string updated_at
-    }
-
-    USERS {
-        int id PK
-        int store_id FK "Nullable untuk Global Admin"
-        string name
-        string username UNIQUE
-        string pin_hash
-        string role "'admin', 'kasir', 'user'"
-        int cashier_number "1, 2, atau 3"
-        int is_active
-        string created_at
-    }
-
-    CATEGORIES {
-        int id PK
-        string name
-        string icon_name
-        string created_at
-    }
-
-    PRODUCTS {
-        int id PK
-        int category_id FK
-        string barcode
-        string name
-        double buy_price
-        double sell_price
-        int stock
-        int min_stock
-        string unit
-        string image_url
-        string created_at
-    }
-
-    TRANSACTIONS {
-        int id PK
-        int store_id FK
-        int cashier_user_id FK
-        string invoice_number UNIQUE
-        string transaction_date
-        double total_amount
-        double discount_amount
-        double tax_amount
-        double grand_total
-        double pay_amount
-        double change_amount
-        string payment_method "'cash', 'qris', 'payment_gateway'"
-        string payment_channel "'gopay', 'ovo', 'dana', 'bca_va', 'cash'"
-        string payment_gateway_ref
-        string status "'completed', 'pending', 'void'"
-        string cashier_name
-        string notes
-    }
-
-    TRANSACTION_ITEMS {
-        int id PK
-        int transaction_id FK
-        int product_id FK
-        string product_name
-        double buy_price
-        double sell_price
-        int quantity
-        double subtotal
-        string item_notes
-    }
+```
+Firebase Firestore Root
+├── stores (Collection)
+│   └── {storeId} (Document): { code, name, address, phone, max_cashiers: 3, created_at }
+├── users (Collection)
+│   └── {userId} (Document): { email, name, role: 'admin'|'kasir'|'user', store_id, cashier_number: 1..3, is_active }
+├── categories (Collection)
+│   └── {categoryId} (Document): { name, icon_name, created_at }
+├── products (Collection)
+│   └── {productId} (Document): { barcode, name, buy_price, sell_price, stock, min_stock, unit, image_url }
+└── transactions (Collection)
+    └── {transactionId} (Document): {
+          invoice_number, store_id, cashier_user_id, cashier_name, cashier_number,
+          transaction_date, total_amount, discount_amount, tax_amount, grand_total,
+          pay_amount, change_amount, payment_method, payment_channel, payment_gateway_ref,
+          status, sync_status: 'synced', created_at
+        }
 ```
 
-### 5.2 DDL Tabel Tambahan & Pembaharuan (`DatabaseHelper`)
+### 6.2 Tabel SQFlite Backup (`DatabaseHelper.dart`)
 
 ```sql
--- 1. Tabel Stores (Toko)
+-- 1. Tabel Stores (Backup Lokal)
 CREATE TABLE stores (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    firestore_id TEXT UNIQUE,
     code TEXT UNIQUE NOT NULL,
     name TEXT NOT NULL,
     address TEXT,
     phone TEXT,
-    max_cashiers INTEGER NOT NULL DEFAULT 3, -- Limit 1, 2, atau 3 kasir
+    max_cashiers INTEGER NOT NULL DEFAULT 3,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
 
--- 2. Tabel Users (Sistem 3 Role)
+-- 2. Tabel Users (Backup Lokal)
 CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    firestore_id TEXT UNIQUE,
     store_id INTEGER,
     name TEXT NOT NULL,
     username TEXT UNIQUE NOT NULL,
     pin_hash TEXT NOT NULL,
     role TEXT NOT NULL, -- 'admin', 'kasir', 'user'
-    cashier_number INTEGER, -- 1, 2, atau 3 (jika role = kasir)
+    cashier_number INTEGER, -- 1, 2, atau 3
     is_active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (store_id) REFERENCES stores (id) ON DELETE SET NULL
+    created_at TEXT NOT NULL
 );
 
--- 3. Pembaharuan Tabel Transactions (Multi-Store & Payment Gateway Support)
+-- 3. Tabel Transactions (Lokal Backup & Queue Sync)
 CREATE TABLE transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    firestore_id TEXT UNIQUE,
     store_id INTEGER NOT NULL,
     cashier_user_id INTEGER NOT NULL,
     invoice_number TEXT UNIQUE NOT NULL,
@@ -286,79 +220,42 @@ CREATE TABLE transactions (
     pay_amount REAL NOT NULL,
     change_amount REAL NOT NULL,
     payment_method TEXT NOT NULL, -- 'cash', 'qris', 'payment_gateway'
-    payment_channel TEXT, -- 'gopay', 'ovo', 'dana', 'shopeepay', 'bca_va', 'cash'
-    payment_gateway_ref TEXT, -- Reference ID dari Gateway
-    status TEXT NOT NULL DEFAULT 'completed', -- 'completed', 'pending', 'void'
+    payment_channel TEXT,
+    payment_gateway_ref TEXT,
+    status TEXT NOT NULL DEFAULT 'completed',
+    sync_status TEXT NOT NULL DEFAULT 'synced', -- 'synced' atau 'pending_sync'
     cashier_name TEXT NOT NULL,
-    notes TEXT,
-    FOREIGN KEY (store_id) REFERENCES stores (id),
-    FOREIGN KEY (cashier_user_id) REFERENCES users (id)
+    notes TEXT
 );
 ```
-
----
-
-## 6. Rencana Implementasi Tahap Demi Tahap (Roadmap & Milestones)
-
-```mermaid
-gantt
-    title Timeline Eksekusi QuickPOS v2.0
-    dateFormat  YYYY-MM-DD
-    section Phase 1: Database & Core Setup
-    Migrasi Schema SQLite v2.0       :active, p1, 2026-08-24, 2d
-    Model & Repository RBAC          :p2, after p1, 2d
-    section Phase 2: Role Admin & CRUD Toko
-    Layar CRUD Toko & Limit Kasir   :p3, after p2, 3d
-    Manajemen User & Role Assignment :p4, after p3, 2d
-    section Phase 3: Express Kasir & Multi-Payment
-    UI Checkout Fast Kiosk (Gacoan)  :p5, after p4, 3d
-    Integrasi Cash, QRIS & Gateway   :p6, after p5, 3d
-    section Phase 4: Mode User & Testing
-    Mode E-Menu / Self Service       :p7, after p6, 2d
-    Testing & Verification          :p8, after p7, 2d
-```
-
-### Detail Rencana Eksekusi:
-1. **Tahap 1: Pembaharuan Database & Model Layer**:
-   - Menambahkan file `store_model.dart` dan `user_model.dart`.
-   - Update `database_helper.dart` untuk menambahkan skema tabel `stores`, `users`, dan migrasi tabel `transactions`.
-2. **Tahap 2: Manajemen Role Admin & CRUD Toko**:
-   - Halaman **Store Management** untuk Admin (Tambah Toko, Edit Toko, Hapus Toko, Atur Limit 1-3 Kasir).
-   - Halaman **User Management** untuk mengalokasikan akun Kasir 1, Kasir 2, atau Kasir 3 ke Toko terkait.
-3. **Tahap 3: Express Kasir POS & Multi-Payment**:
-   - Layout Kasir Grid Cepat (Inspirasi Gacoan / FamilyMart).
-   - Dialog Pembayaran Interaktif: pilihan Cash, QRIS (Dynamic/Static), dan Payment Gateway (Simulasi E-Wallet & Bank Transfer).
-4. **Tahap 4: Mode User & Pengujian Integrasi**:
-   - Mode Self-Service Kiosk / Catalog Viewer untuk Role User.
-   - Pengujian skenario pembuatan transaksi dari Kasir 1, Kasir 2, Kasir 3 di Toko A & Toko B.
 
 ---
 
 ## 7. Rencana Pengujian & Verifikasi (Verification Plan)
 
 ### 7.1 Automated & Unit Testing
-- Test validator limit kasir: Memastikan Toko dengan `max_cashiers = 2` tidak bisa membuat akun kasir ke-3.
-- Test kalkulasi kembalian cash & pemprosesan status pembayaran QRIS / Gateway.
-- Test perisolasian data transaksi berdasarkan `store_id`.
+- Test Engine Sync: Memastikan data bertanda `pending_sync` di SQFlite terunggah tepat 1x ke Cloud Firestore saat online.
+- Test Validator Firestore & SQFlite: Memastikan kuota max kasir (1-3) divalidasi secara konsisten.
+- Test Fallback Engine: Memutus jaringan internet (Airplane mode) dan menguji kelancaran transaksi di Kasir.
 
 ### 7.2 Manual Verification Scenario
-1. **Skenario Admin**:
-   - Login sebagai Admin $\rightarrow$ Buka Menu Toko $\rightarrow$ Tambah "Toko Gacoan Cabang 1" dengan limit 2 Kasir.
-   - Tambah Kasir 1 & Kasir 2 $\rightarrow$ Coba tambah Kasir 3 (Harus muncul notifikasi error limit tercapai).
-2. **Skenario Kasir (Express Checkout)**:
-   - Login sebagai Kasir 1 Cabang 1.
-   - Tap 3 item (misal: Mie Iblis Lvl 2, Es Genderuwo, Udang Keju).
-   - Pilih metode bayar QRIS / Payment Gateway $\rightarrow$ Selesaikan transaksi $\rightarrow$ Pastikan stok berkurang & struk mencantumkan "Toko Gacoan Cabang 1 - Kasir 1".
-3. **Skenario Multi-Toko Isolation**:
-   - Login Kasir Toko B $\rightarrow$ Transaksi Toko B tidak boleh tercampur di laporan shift Toko A.
+1. **Pengujian Sync Hybrid Offline $\rightarrow$ Online**:
+   - Matikan koneksi internet $\rightarrow$ Lakukan transaksi 2 item di Kasir 1.
+   - Verifikasi transaksi tersimpan di SQFlite lokal dengan `sync_status = 'pending_sync'`.
+   - Nyalakan kembali internet $\rightarrow$ Verifikasi transaksi otomatis masuk ke Firebase Firestore dan status lokal berubah menjadi `'synced'`.
+2. **Pengujian Real-Time Admin Dashboard**:
+   - Buka aplikasi Admin di perangkat A (Online via Firebase).
+   - Lakukan transaksi di Kasir perangkat B $\rightarrow$ Dashboard Admin di perangkat A langsung ter-update secara real-time.
 
 ---
 
 ## 8. Ringkasan & Persetujuan Dokumen
 
-Dokumen PRD v2.0 ini dirancang khusus sesuai dengan kebutuhan spesifikasi baru:
+Dokumen PRD v2.1 ini memfinalisasi arsitektur **Hybrid Cloud (Firebase) + Offline Backup (SQFlite)**:
+- **Firebase** sebagai database utama online real-time & autentikasi multi-role.
+- **SQFlite** sebagai mesin cadangan lokal & offline transaction queue.
 - **3 Role**: Admin, User, dan Kasir.
 - **CRUD Toko oleh Admin** dengan kuota kustom 1, 2, atau 3 Kasir per toko.
-- **Mode Kasir Express** ala Mie Gacoan / FamilyMart dengan sistem pembayaran multi-channel (Cash, QRIS, Payment Gateway).
+- **Mode Kasir Express** ala Mie Gacoan / FamilyMart dengan multi-payment channel.
 
-Dokumen ini disimpan secara resmi di file [`prd_v2.md`](file:///c:/Users/agung/pos%20kasir/prd_v2.md) untuk menjadi acuan utama pengembangan teknis selanjutnya.
+Dokumen ini tersimpan secara resmi di file [`prd_v2.md`](file:///c:/Users/agung/pos%20kasir/prd_v2.md) sebagai acuan resmi pengodean.
