@@ -1,0 +1,53 @@
+name: pos_kasir
+description: "A new Flutter project."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # Database Lokal & Storage
+  sqflite: ^2.3.0
+  sqflite_common_ffi: ^2.3.2
+  sqflite_common_ffi_web: ^0.4.4
+  path: ^1.8.3
+  path_provider: ^2.1.2
+
+  # State Management
+  provider: ^6.1.1
+
+  # Barcode Scanner Kamera
+  mobile_scanner: ^3.5.5
+
+  # Bluetooth Printer Thermal (ESC/POS)
+  print_bluetooth_thermal: ^1.1.1
+  esc_pos_utils_updated: ^1.1.3
+
+  # Charts & Visualisasi
+  fl_chart: ^0.66.2
+
+  # Formatter & Utilities
+  intl: ^0.19.0
+  share_plus: ^7.2.1
+
+  # Ekspor File PDF & Excel
+  excel: ^4.0.0
+  pdf: ^3.10.7
+  printing: ^5.11.1
+
+  # UI Fonts
+  google_fonts: ^6.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
