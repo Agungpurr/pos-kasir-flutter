@@ -5,6 +5,8 @@ import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../models/transaction_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/company_store_provider.dart';
 import '../../providers/printer_provider.dart';
 import '../../providers/store_provider.dart';
 import '../../providers/transaction_provider.dart';
@@ -24,7 +26,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<TransactionProvider>().loadTransactions();
+      final auth = context.read<AuthProvider>();
+      final storeId = auth.isAdmin ? null : auth.currentStore?.id;
+      context.read<TransactionProvider>().loadTransactions(storeId: storeId);
+      context.read<CompanyStoreProvider>().loadCompaniesAndStores();
     });
   }
 
@@ -164,6 +169,8 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final txnProvider = context.watch<TransactionProvider>();
+    final auth = context.watch<AuthProvider>();
+    final storeProvider = context.watch<CompanyStoreProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -172,6 +179,42 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       ),
       body: Column(
         children: [
+          if (auth.isAdmin)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: isDark ? AppColors.surfaceDark : Colors.white,
+              child: Row(
+                children: [
+                  const Icon(Icons.storefront_rounded, size: 20, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  const Text('Filter Toko:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonFormField<int?>(
+                      value: txnProvider.selectedStoreId,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text('Semua Toko Cabang'),
+                        ),
+                        ...storeProvider.stores.map((s) => DropdownMenuItem<int?>(
+                          value: s.id,
+                          child: Text(s.name),
+                        )),
+                      ],
+                      onChanged: (selectedStoreId) {
+                        txnProvider.setStoreFilter(selectedStoreId);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           // Search & Filter
           Container(
             padding: const EdgeInsets.all(16),

@@ -3,8 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/cart_provider.dart';
-import 'checkout_dialog.dart';
+import '../../../providers/transaction_provider.dart';
+import 'payment_modal.dart';
+import 'payment_success_dialog.dart';
 
 class CartBottomSheet extends StatelessWidget {
   const CartBottomSheet({super.key});
@@ -159,7 +162,7 @@ class CartBottomSheet extends StatelessWidget {
               color: isDark ? AppColors.surfaceDark : Colors.white,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 10,
                   offset: const Offset(0, -4),
                 ),
@@ -208,12 +211,34 @@ class CartBottomSheet extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: cart.items.isEmpty
                         ? null
-                        : () {
+                        : () async {
+                            final grandTotal = cart.grandTotal;
                             Navigator.pop(context); // Close bottom sheet
-                            showDialog(
+                            final result = await showDialog<PaymentModalResult>(
                               context: context,
-                              builder: (_) => const CheckoutDialog(),
+                              builder: (_) => PaymentModal(grandTotal: grandTotal),
                             );
+
+                            if (result != null && context.mounted) {
+                              cart.setPaymentMethod(result.paymentMethod);
+                              cart.setPayAmount(result.payAmount);
+                              final auth = context.read<AuthProvider>();
+                              final storeId = auth.currentStore?.id;
+                              final cashierName = auth.currentUser?.name ?? 'Kasir Utama';
+                              final txnProvider = context.read<TransactionProvider>();
+                              final txn = await txnProvider.processCheckout(
+                                cart,
+                                storeId: storeId,
+                                cashierName: cashierName,
+                              );
+                              if (txn != null && context.mounted) {
+                                showDialog(
+                                  context: context,
+                                  barrierDismissible: false,
+                                  builder: (_) => PaymentSuccessDialog(transaction: txn),
+                                );
+                              }
+                            }
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,

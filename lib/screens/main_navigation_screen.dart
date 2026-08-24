@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../core/constants/app_colors.dart';
+import '../providers/auth_provider.dart';
+import '../providers/transaction_provider.dart';
 import 'history/transaction_history_screen.dart';
+import 'kiosk/customer_kiosk_main_screen.dart';
+import 'kiosk/customer_kiosk_screen.dart';
 import 'pos/pos_screen.dart';
 import 'products/product_list_screen.dart';
 import 'reports/report_screen.dart';
@@ -27,6 +32,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+
+    // If active logged in user is a Buyer/Customer ('user'), show CustomerKioskScreen directly!
+    if (auth.currentUser?.role == 'user') {
+      return const CustomerKioskMainScreen();
+    }
+
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
@@ -38,8 +50,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           setState(() {
             _currentIndex = index;
           });
+          if (index == 2) {
+            final storeId = auth.isAdmin ? null : auth.currentStore?.id;
+            context.read<TransactionProvider>().loadTransactions(storeId: storeId);
+          }
         },
-        indicatorColor: AppColors.primary.withOpacity(0.2),
+        indicatorColor: AppColors.primary.withValues(alpha: 0.2),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.point_of_sale_outlined),

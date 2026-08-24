@@ -1,7 +1,7 @@
 class TransactionItemModel {
   final int? id;
   final int? transactionId;
-  final int productId;
+  final int? productId;
   final String productName;
   final double buyPrice;
   final double sellPrice;
@@ -11,7 +11,7 @@ class TransactionItemModel {
   TransactionItemModel({
     this.id,
     this.transactionId,
-    required this.productId,
+    this.productId,
     required this.productName,
     required this.buyPrice,
     required this.sellPrice,
@@ -25,7 +25,7 @@ class TransactionItemModel {
     return {
       if (id != null) 'id': id,
       if (transactionId != null) 'transaction_id': transactionId,
-      'product_id': productId,
+      'product_id': (productId != null && productId! > 0) ? productId : null,
       'product_name': productName,
       'buy_price': buyPrice,
       'sell_price': sellPrice,
@@ -38,7 +38,7 @@ class TransactionItemModel {
     return TransactionItemModel(
       id: map['id'] as int?,
       transactionId: map['transaction_id'] as int?,
-      productId: map['product_id'] as int,
+      productId: map['product_id'] as int?,
       productName: map['product_name'] as String,
       buyPrice: (map['buy_price'] as num).toDouble(),
       sellPrice: (map['sell_price'] as num).toDouble(),

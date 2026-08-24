@@ -1,9 +1,10 @@
-# Miscellaneous
+# Miscellaneous & System Files
 *.class
 *.log
 *.pyc
 *.swp
 .DS_Store
+Thumbs.db
 .atom/
 .build/
 .buildlog/
@@ -11,19 +12,18 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
+.gemini/
+.agents/
+scratch/
 
-# IntelliJ related
+# IntelliJ & VS Code
 *.iml
 *.ipr
 *.iws
 .idea/
+.vscode/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
+# Flutter / Dart / Pub
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
@@ -33,13 +33,40 @@ migrate_working_dir/
 /build/
 /coverage/
 
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio will place build artifacts here
+# Android Studio & Build Artifacts
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Symbolication & Obfuscation
+app.*.symbols
+app.*.map.json
+
+# Environment Variables & Secret Configuration Files
+.env
+.env.*
+!.env.example
+*.env
+
+# Firebase & Google Credentials
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+*.pem
+service-account*.json
+
+# Android Signing Keys
+key.properties
+*.jks
+*.keystore
+*.p12
+
+# Local SQLite Database Files
+*.db
+*.sqlite
+*.sqlite3
+
+# Private Project Documentation & PRDs (Tidak Boleh Terlihat Publik)
+pos_kasir_v2.md
+prd_v2.md
+PRD.md
+*.private.md

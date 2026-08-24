@@ -12,6 +12,19 @@ dependencies:
 
   cupertino_icons: ^1.0.8
 
+  # Database Cloud & Auth (v2)
+  firebase_core: ^3.0.0
+  firebase_auth: ^5.0.0
+  google_sign_in: ^6.2.1
+  cloud_firestore: ^5.0.0
+
+  # Media CDN & Local Image Caching (v2)
+  cloudinary_public: ^0.23.1
+  cached_network_image: ^3.3.1
+
+  # Network Connectivity Monitor (v2)
+  connectivity_plus: ^6.0.0
+
   # Database Lokal & Storage
   sqflite: ^2.3.0
   sqflite_common_ffi: ^2.3.2
@@ -44,6 +57,12 @@ dependencies:
   # UI Fonts
   google_fonts: ^6.1.0
 
+  # QR Code Generator
+  qr_flutter: ^4.1.0
+
+  # Environment Variables
+  flutter_dotenv: ^5.1.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -51,3 +70,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - .env

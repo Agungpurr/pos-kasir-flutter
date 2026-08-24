@@ -6,6 +6,8 @@ import '../../core/utils/currency_formatter.dart';
 import '../../models/product_model.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/company_store_provider.dart';
 import '../settings/pin_dialog.dart';
 import 'add_edit_product_screen.dart';
 
@@ -23,8 +25,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<ProductProvider>().loadProducts();
+      final auth = context.read<AuthProvider>();
+      final storeId = auth.isAdmin ? null : auth.currentStore?.id;
+      context.read<ProductProvider>().loadProducts(storeId: storeId);
       context.read<CategoryProvider>().loadCategories();
+      context.read<CompanyStoreProvider>().loadCompaniesAndStores();
     });
   }
 
@@ -91,6 +96,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
   @override
   Widget build(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
+    final auth = context.watch<AuthProvider>();
+    final storeProvider = context.watch<CompanyStoreProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -102,10 +109,78 @@ class _ProductListScreenState extends State<ProductListScreen> {
             tooltip: 'Tambah Kategori',
             onPressed: _showAddCategoryDialog,
           ),
+          IconButton(
+            icon: const Icon(Icons.delete_sweep_rounded, color: AppColors.danger),
+            tooltip: 'Reset/Hapus Semua Produk',
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Reset Stok & Produk?'),
+                  content: const Text('Semua produk catalog akan dihapus bersih sehingga Anda bisa menginput data baru dari awal (0 produk). Lanjutkan?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Batal'),
+                    ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger, foregroundColor: Colors.white),
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        await context.read<ProductProvider>().deleteAllProducts();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Semua data produk berhasil di-reset ke 0!'), backgroundColor: Colors.green),
+                          );
+                        }
+                      },
+                      child: const Text('RESET SEMUA'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ],
       ),
       body: Column(
         children: [
+          if (auth.isAdmin)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: isDark ? AppColors.surfaceDark : Colors.white,
+              child: Row(
+                children: [
+                  const Icon(Icons.storefront_rounded, size: 20, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  const Text('Filter Toko:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonFormField<int?>(
+                      value: productProvider.activeStoreId,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text('Semua Toko Cabang'),
+                        ),
+                        ...storeProvider.stores.map((s) => DropdownMenuItem<int?>(
+                          value: s.id,
+                          child: Text(s.name),
+                        )),
+                      ],
+                      onChanged: (selectedStoreId) {
+                        productProvider.loadProducts(storeId: selectedStoreId);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           // Search & Filters
           Container(
             padding: const EdgeInsets.all(16),

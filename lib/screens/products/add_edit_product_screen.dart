@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../models/product_model.dart';
@@ -25,6 +26,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   late TextEditingController _stockController;
   late TextEditingController _minStockController;
   late TextEditingController _unitController;
+  late TextEditingController _imageUrlController;
   int? _selectedCategoryId;
   bool _isSaving = false;
 
@@ -39,6 +41,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     _stockController = TextEditingController(text: p != null ? p.stock.toString() : '10');
     _minStockController = TextEditingController(text: p != null ? p.minStock.toString() : '5');
     _unitController = TextEditingController(text: p?.unit ?? 'pcs');
+    _imageUrlController = TextEditingController(text: p?.imageUrl ?? '');
     _selectedCategoryId = p?.categoryId;
   }
 
@@ -51,6 +54,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     _stockController.dispose();
     _minStockController.dispose();
     _unitController.dispose();
+    _imageUrlController.dispose();
     super.dispose();
   }
 
@@ -82,6 +86,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       stock: int.tryParse(_stockController.text) ?? 0,
       minStock: int.tryParse(_minStockController.text) ?? 5,
       unit: _unitController.text.trim().isEmpty ? 'pcs' : _unitController.text.trim(),
+      imageUrl: _imageUrlController.text.trim().isEmpty ? null : _imageUrlController.text.trim(),
       createdAt: widget.product?.createdAt ?? now,
       updatedAt: now,
     );
@@ -134,6 +139,53 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Product Image Preview / Cloudinary URL Box
+              Center(
+                child: Column(
+                  children: [
+                    Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: _imageUrlController.text.isNotEmpty
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: CachedNetworkImage(
+                                imageUrl: _imageUrlController.text,
+                                fit: BoxFit.cover,
+                                placeholder: (ctx, url) => const Center(child: CircularProgressIndicator()),
+                                errorWidget: (ctx, url, error) => const Icon(Icons.broken_image, size: 40, color: Colors.grey),
+                              ),
+                            )
+                          : const Icon(Icons.add_a_photo_outlined, size: 40, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Foto Katalog Cloudinary CDN',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Image URL Input Field
+              TextFormField(
+                controller: _imageUrlController,
+                decoration: InputDecoration(
+                  labelText: 'URL Foto Produk (Cloudinary CDN)',
+                  hintText: 'https://res.cloudinary.com/...',
+                  prefixIcon: const Icon(Icons.image_outlined),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 16),
+
               // Barcode Input with Scanner Button
               Row(
                 children: [

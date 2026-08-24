@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/database/database_helper.dart';
+import '../core/services/firebase_service.dart';
 import '../models/product_model.dart';
 
 class ProductProvider extends ChangeNotifier {
@@ -8,16 +9,21 @@ class ProductProvider extends ChangeNotifier {
   bool _isLoading = false;
   String _searchQuery = '';
   int? _selectedCategoryId;
+  int? _activeStoreId;
 
   List<ProductModel> get products => _products;
   bool get isLoading => _isLoading;
   String get searchQuery => _searchQuery;
   int? get selectedCategoryId => _selectedCategoryId;
+  int? get activeStoreId => _activeStoreId;
 
   List<ProductModel> get lowStockProducts =>
       _products.where((p) => p.isLowStock).toList();
 
-  Future<void> loadProducts() async {
+  Future<void> loadProducts({int? storeId}) async {
+    if (storeId != null) {
+      _activeStoreId = storeId;
+    }
     _isLoading = true;
     notifyListeners();
 
@@ -25,6 +31,7 @@ class ProductProvider extends ChangeNotifier {
       _products = await DatabaseHelper.instance.getProducts(
         query: _searchQuery,
         categoryId: _selectedCategoryId,
+        storeId: _activeStoreId,
       );
     } catch (e) {
       debugPrint('Error loading products: $e');
@@ -55,7 +62,20 @@ class ProductProvider extends ChangeNotifier {
 
   Future<bool> addProduct(ProductModel product) async {
     try {
-      await DatabaseHelper.instance.insertProduct(product);
+      final productWithStore = product.copyWith(storeId: product.storeId ?? _activeStoreId);
+      final insertedProduct = await DatabaseHelper.instance.insertProduct(productWithStore);
+
+      // Attempt background cloud sync if online
+      try {
+        final docId = await FirebaseService.instance.syncProductToCloud(insertedProduct);
+        if (insertedProduct.id != null) {
+          final updatedProduct = insertedProduct.copyWith(firestoreId: docId);
+          await DatabaseHelper.instance.updateProduct(updatedProduct);
+        }
+      } catch (e) {
+        debugPrint('Firestore background product sync error (offline fallback): $e');
+      }
+
       await loadProducts();
       return true;
     } catch (e) {
@@ -67,6 +87,14 @@ class ProductProvider extends ChangeNotifier {
   Future<bool> updateProduct(ProductModel product) async {
     try {
       await DatabaseHelper.instance.updateProduct(product);
+
+      // Attempt background cloud sync if online
+      try {
+        await FirebaseService.instance.syncProductToCloud(product);
+      } catch (e) {
+        debugPrint('Firestore background product update error: $e');
+      }
+
       await loadProducts();
       return true;
     } catch (e) {
@@ -82,6 +110,17 @@ class ProductProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('Error deleting product: $e');
+      return false;
+    }
+  }
+
+  Future<bool> deleteAllProducts() async {
+    try {
+      await DatabaseHelper.instance.deleteAllProducts();
+      await loadProducts();
+      return true;
+    } catch (e) {
+      debugPrint('Error deleting all products: $e');
       return false;
     }
   }

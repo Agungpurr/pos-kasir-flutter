@@ -3,9 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/product_provider.dart';
+import '../../providers/draft_order_provider.dart';
+import '../products/add_edit_product_screen.dart';
+import '../cart/cart_screen.dart';
 import 'barcode_scanner_screen.dart';
 import 'widgets/cart_bottom_sheet.dart';
 import 'widgets/product_card.dart';
@@ -24,8 +28,10 @@ class _PosScreenState extends State<PosScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final auth = context.read<AuthProvider>();
+      final storeId = auth.currentStore?.id;
       context.read<CategoryProvider>().loadCategories();
-      context.read<ProductProvider>().loadProducts();
+      context.read<ProductProvider>().loadProducts(storeId: storeId);
     });
   }
 
@@ -33,6 +39,78 @@ class _PosScreenState extends State<PosScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _showPendingDraftOrdersDialog() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        final draftProvider = Provider.of<DraftOrderProvider>(ctx);
+        final cartProvider = Provider.of<CartProvider>(ctx, listen: false);
+        final productProvider = Provider.of<ProductProvider>(ctx, listen: false);
+        final authProvider = Provider.of<AuthProvider>(ctx, listen: false);
+        final currentStoreId = authProvider.currentStore?.id;
+        final pending = draftProvider.getPendingOrdersForStore(currentStoreId);
+
+        return Container(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Pesanan Masuk Pembeli (${pending.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                ],
+              ),
+              const Divider(),
+              if (pending.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24.0),
+                  child: Text('Belum ada pesanan masuk dari pembeli.', style: TextStyle(color: Colors.grey)),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: pending.length,
+                    itemBuilder: (context, index) {
+                      final order = pending[index];
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: ListTile(
+                          title: Text('${order.orderNumber} • ${order.customerName}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('${order.items.length} Item • Total: ${CurrencyFormatter.format(order.totalAmount)}'),
+                          trailing: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+                            icon: const Icon(Icons.download_rounded, size: 16),
+                            label: const Text('PROSES BAYAR'),
+                            onPressed: () async {
+                              Navigator.pop(ctx);
+                              await draftProvider.importDraftToCart(order, cartProvider, productProvider.products);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Pesanan ${order.orderNumber} dimuat ke keranjang!'), backgroundColor: Colors.green),
+                                );
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const CartScreen()),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _openBarcodeScanner() async {
@@ -78,22 +156,85 @@ class _PosScreenState extends State<PosScreen> {
   Widget build(BuildContext context) {
     final productProvider = context.watch<ProductProvider>();
     final categoryProvider = context.watch<CategoryProvider>();
+    final authProvider = context.watch<AuthProvider>();
     final cart = context.watch<CartProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final storeName = authProvider.currentStore?.name ?? 'Cabang Utama';
+    final cashierSlot = authProvider.currentUser?.cashierNumber != null
+        ? 'Kasir ${authProvider.currentUser!.cashierNumber}'
+        : 'Terminal 1';
+
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        titleSpacing: 12,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.point_of_sale_rounded, color: AppColors.primary),
-            SizedBox(width: 8),
+            Row(
+              children: [
+                const Icon(Icons.point_of_sale_rounded, color: AppColors.primary, size: 20),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    storeName,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
             Text(
-              'Kasir POS',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              '$cashierSlot • ${authProvider.currentUser?.name ?? 'Kasir'}',
+              style: TextStyle(fontSize: 11, color: isDark ? Colors.grey.shade400 : Colors.grey.shade600),
             ),
           ],
         ),
         actions: [
+          // Pending Customer Draft Orders Badge (Only for Kasir & filtered strictly by store)
+          if (!authProvider.isAdmin)
+            Consumer<DraftOrderProvider>(
+              builder: (context, draftProvider, child) {
+                final pendingForStore = draftProvider.getPendingOrdersForStore(authProvider.currentStore?.id);
+                final pendingCount = pendingForStore.length;
+                return Stack(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.notifications_active_rounded, color: Colors.orange),
+                      tooltip: 'Pesanan Masuk Pembeli',
+                      onPressed: _showPendingDraftOrdersDialog,
+                    ),
+                    if (pendingCount > 0)
+                      Positioned(
+                        right: 6,
+                        top: 6,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: Colors.red,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '$pendingCount',
+                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          // Store-Level Product Addition Shortcut
+          IconButton(
+            icon: const Icon(Icons.add_shopping_cart, color: AppColors.primary),
+            tooltip: 'Tambah Item Toko',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AddEditProductScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.qr_code_scanner_rounded, color: AppColors.primary),
             tooltip: 'Scan Barcode',
@@ -165,7 +306,7 @@ class _PosScreenState extends State<PosScreen> {
                 ),
               ),
 
-              // Product Grid
+              // Product Visual Grid
               Expanded(
                 child: productProvider.isLoading
                     ? const Center(child: CircularProgressIndicator())
@@ -177,7 +318,7 @@ class _PosScreenState extends State<PosScreen> {
                                 Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey.shade400),
                                 const SizedBox(height: 12),
                                 Text(
-                                  'Produk tidak ditemukan',
+                                  'Produk tidak ditemukan di toko ini',
                                   style: TextStyle(color: Colors.grey.shade600, fontSize: 16),
                                 ),
                               ],
@@ -192,7 +333,7 @@ class _PosScreenState extends State<PosScreen> {
                             ),
                             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                               crossAxisCount: 2,
-                              childAspectRatio: 0.95,
+                              childAspectRatio: 0.85,
                               crossAxisSpacing: 12,
                               mainAxisSpacing: 12,
                             ),
@@ -219,11 +360,9 @@ class _PosScreenState extends State<PosScreen> {
               bottom: 16,
               child: GestureDetector(
                 onTap: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (_) => const CartBottomSheet(),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const CartScreen()),
                   );
                 },
                 child: Container(
@@ -233,7 +372,7 @@ class _PosScreenState extends State<PosScreen> {
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.primary.withOpacity(0.4),
+                        color: AppColors.primary.withValues(alpha: 0.4),
                         blurRadius: 16,
                         offset: const Offset(0, 6),
                       ),
@@ -247,7 +386,7 @@ class _PosScreenState extends State<PosScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.25),
+                              color: Colors.white.withValues(alpha: 0.25),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(

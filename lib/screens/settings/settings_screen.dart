@@ -3,7 +3,11 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/store_provider.dart';
+import '../admin/store_management_screen.dart';
+import '../auth/login_screen.dart';
+import '../kiosk/customer_kiosk_screen.dart';
 import 'pin_dialog.dart';
 import 'printer_setting_screen.dart';
 
@@ -135,6 +139,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<StoreProvider>().storeSetting;
+    final authProvider = context.watch<AuthProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -149,6 +154,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // User Session Card
+            Card(
+              color: AppColors.primary.withOpacity(0.08),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: AppColors.primary,
+                  child: Text(
+                    authProvider.currentUser?.name.substring(0, 1).toUpperCase() ?? 'U',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                title: Text(
+                  authProvider.currentUser?.name ?? 'Pengguna Belum Login',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  'Role: ${authProvider.currentUser?.role.toUpperCase() ?? 'TAMU'}'
+                  '${authProvider.currentStore != null ? " • ${authProvider.currentStore!.name}" : ""}',
+                ),
+                trailing: authProvider.isLoggedIn
+                    ? IconButton(
+                        icon: const Icon(Icons.logout, color: Colors.red),
+                        onPressed: () {
+                          authProvider.logout();
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(builder: (_) => const LoginScreen()),
+                          );
+                        },
+                      )
+                    : ElevatedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const LoginScreen()),
+                          );
+                        },
+                        child: const Text('Login'),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
             // Store Profile Form Card
             Container(
               padding: const EdgeInsets.all(16),
@@ -240,17 +289,63 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             // Navigation Settings Options
             const Text(
-              'Hardware & Keamanan',
+              'Manajemen & Keamanan',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
-            const SizedBox(height: 8),
-
             Card(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
                 children: [
+                  ListTile(
+                    leading: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      color: Colors.purple,
+                    ),
+                    title: const Text('Mode E-Menu Pembeli (Self-Service)'),
+                    subtitle: const Text(
+                      'Tampilan katalog & kirim pesanan mandiri bagi pembeli',
+                    ),
+                    trailing: const Icon(
+                      Icons.open_in_new_rounded,
+                      size: 18,
+                    ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const CustomerKioskScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  if (authProvider.isAdmin) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.storefront_rounded,
+                        color: AppColors.primary,
+                      ),
+                      title: const Text('Manajemen Toko & Kuota Kasir'),
+                      subtitle: const Text(
+                        'Kelola toko cabang & limit kasir (Khusus Admin Induk)',
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 16,
+                      ),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const StoreManagementScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  const Divider(height: 1),
                   ListTile(
                     leading: const Icon(
                       Icons.print_rounded,

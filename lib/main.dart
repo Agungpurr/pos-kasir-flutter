@@ -8,24 +8,54 @@ import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
+import 'firebase_options.dart';
 import 'core/constants/app_colors.dart';
+import 'core/services/sync_manager.dart';
+import 'providers/auth_provider.dart';
+import 'providers/company_store_provider.dart';
+import 'providers/draft_order_provider.dart';
 import 'providers/cart_provider.dart';
 import 'providers/category_provider.dart';
 import 'providers/printer_provider.dart';
 import 'providers/product_provider.dart';
 import 'providers/store_provider.dart';
 import 'providers/transaction_provider.dart';
-import 'screens/main_navigation_screen.dart';
+import 'screens/auth/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Load .env environment configuration
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (e) {
+    debugPrint("Note: Could not load .env file, using fallback values: $e");
+  }
+
+  // Inisialisasi Firebase Cloud
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    // Aktifkan pemantau Auto-Sync koneksi jaringan offline -> online
+    SyncManager.instance.startSyncListener();
+  } catch (e) {
+    debugPrint("Firebase init note: $e");
+  }
 
   // Inisialisasi data locale untuk format tanggal Bahasa Indonesia
   await initializeDateFormatting('id_ID', null);
 
   // Inisialisasi DatabaseFactory SQFlite untuk Web & Desktop (Windows/macOS/Linux)
   if (kIsWeb) {
-    databaseFactory = databaseFactoryFfiWeb;
+    try {
+      databaseFactory = databaseFactoryFfiWeb;
+    } catch (e) {
+      debugPrint("SQFlite Web init note: $e");
+    }
   } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -49,6 +79,9 @@ class QuickPosApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => CompanyStoreProvider()),
+        ChangeNotifierProvider(create: (_) => DraftOrderProvider()),
         ChangeNotifierProvider(create: (_) => CategoryProvider()),
         ChangeNotifierProvider(create: (_) => ProductProvider()),
         ChangeNotifierProvider(create: (_) => CartProvider()),
@@ -113,7 +146,7 @@ class QuickPosApp extends StatelessWidget {
         ),
 
         themeMode: ThemeMode.system,
-        home: const MainNavigationScreen(),
+        home: const LoginScreen(),
       ),
     );
   }

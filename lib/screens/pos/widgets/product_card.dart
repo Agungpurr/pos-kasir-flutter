@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -29,74 +30,84 @@ class ProductCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: product.isLowStock
-                  ? AppColors.accentAmber.withOpacity(0.5)
+                  ? AppColors.accentAmber.withValues(alpha: 0.5)
                   : (isDark ? AppColors.borderDark : AppColors.borderLight),
               width: product.isLowStock ? 1.5 : 1,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withValues(alpha: 0.04),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
             ],
           ),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.inventory_2_outlined,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          product.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: isDark
-                                ? AppColors.textPrimaryDark
-                                : AppColors.textPrimaryLight,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (product.categoryName != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            product.categoryName!,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isDark
-                                  ? AppColors.textSecondaryDark
-                                  : AppColors.textSecondaryLight,
+              // Product Image (CachedNetworkImage or Fallback Icon)
+              Expanded(
+                child: Center(
+                  child: product.imageUrl != null && product.imageUrl!.isNotEmpty
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: CachedNetworkImage(
+                            imageUrl: product.imageUrl!,
+                            fit: BoxFit.cover,
+                            width: double.infinity,
+                            placeholder: (ctx, url) => Container(
+                              color: Colors.grey.shade200,
+                              child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                            ),
+                            errorWidget: (ctx, url, error) => Container(
+                              color: AppColors.primary.withValues(alpha: 0.1),
+                              child: const Icon(Icons.broken_image, color: AppColors.primary),
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+                        )
+                      : Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.fastfood_outlined,
+                            color: AppColors.primary,
+                            size: 36,
+                          ),
+                        ),
+                ),
               ),
               const SizedBox(height: 8),
+
+              // Product Title & Category
+              Text(
+                product.name,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+
+              if (product.categoryName != null) ...[
+                Text(
+                  product.categoryName!,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+              const SizedBox(height: 6),
+
+              // Price & Stock Badge
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -104,28 +115,25 @@ class ProductCard extends StatelessWidget {
                     CurrencyFormatter.format(product.sellPrice),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
-                      fontSize: 14,
+                      fontSize: 13,
                       color: AppColors.primary,
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: product.stock == 0
-                          ? AppColors.danger.withOpacity(0.1)
+                          ? AppColors.danger.withValues(alpha: 0.1)
                           : product.isLowStock
-                              ? AppColors.accentAmber.withOpacity(0.1)
-                              : AppColors.primary.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(20),
+                              ? AppColors.accentAmber.withValues(alpha: 0.1)
+                              : AppColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'Stok: ${product.stock} ${product.unit}',
+                      '${product.stock} ${product.unit}',
                       style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
                         color: product.stock == 0
                             ? AppColors.danger
                             : product.isLowStock

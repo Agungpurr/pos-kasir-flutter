@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../core/database/database_helper.dart';
+import '../core/services/firebase_service.dart';
 import '../models/transaction_model.dart';
 import '../models/transaction_item_model.dart';
 import 'cart_provider.dart';
+import 'product_provider.dart';
 
 class TransactionProvider extends ChangeNotifier {
   List<TransactionModel> _transactions = [];
@@ -13,12 +15,15 @@ class TransactionProvider extends ChangeNotifier {
   String? _selectedStatus;
   String _searchQuery = '';
 
+  int? _selectedStoreId;
+
   List<TransactionModel> get transactions => _transactions;
   bool get isLoading => _isLoading;
   DateTime? get startDate => _startDate;
   DateTime? get endDate => _endDate;
   String? get selectedStatus => _selectedStatus;
   String get searchQuery => _searchQuery;
+  int? get selectedStoreId => _selectedStoreId;
 
   // Filtered Completed Transactions
   List<TransactionModel> get completedTransactions =>
@@ -32,7 +37,10 @@ class TransactionProvider extends ChangeNotifier {
 
   int get totalTransactionCount => completedTransactions.length;
 
-  Future<void> loadTransactions() async {
+  Future<void> loadTransactions({int? storeId}) async {
+    if (storeId != null) {
+      _selectedStoreId = storeId;
+    }
     _isLoading = true;
     notifyListeners();
 
@@ -42,6 +50,7 @@ class TransactionProvider extends ChangeNotifier {
         endDate: _endDate,
         status: _selectedStatus,
         query: _searchQuery,
+        storeId: _selectedStoreId,
       );
     } catch (e) {
       debugPrint('Error loading transactions: $e');
@@ -49,6 +58,11 @@ class TransactionProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  void setStoreFilter(int? storeId) {
+    _selectedStoreId = storeId;
+    loadTransactions();
   }
 
   void setDateRange(DateTime? start, DateTime? end) {
@@ -70,6 +84,8 @@ class TransactionProvider extends ChangeNotifier {
   Future<TransactionModel?> processCheckout(
     CartProvider cart, {
     String cashierName = 'Kasir Utama',
+    int? storeId,
+    ProductProvider? productProvider,
   }) async {
     if (cart.items.isEmpty) return null;
 
@@ -79,7 +95,7 @@ class TransactionProvider extends ChangeNotifier {
 
       final items = cart.items.map((cartItem) {
         return TransactionItemModel(
-          productId: cartItem.product.id!,
+          productId: cartItem.product.id,
           productName: cartItem.product.name,
           buyPrice: cartItem.product.buyPrice,
           sellPrice: cartItem.price,
@@ -89,6 +105,7 @@ class TransactionProvider extends ChangeNotifier {
       }).toList();
 
       final newTransaction = TransactionModel(
+        storeId: storeId ?? _selectedStoreId ?? 1,
         invoiceNumber: invoiceNumber,
         transactionDate: now.toIso8601String(),
         totalAmount: cart.subtotal,
@@ -106,8 +123,20 @@ class TransactionProvider extends ChangeNotifier {
       );
 
       final savedTxn = await DatabaseHelper.instance.createTransaction(newTransaction);
+
+      // Async sync transaction to Firebase Cloud Firestore
+      try {
+        await FirebaseService.instance.syncTransactionToCloud(savedTxn);
+      } catch (e) {
+        debugPrint('Firebase txn sync note: $e');
+      }
+
       cart.clearCart();
-      await loadTransactions();
+      await loadTransactions(storeId: storeId ?? _selectedStoreId ?? 1);
+      if (productProvider != null) {
+        await productProvider.loadProducts(storeId: storeId ?? _selectedStoreId ?? 1);
+      }
+      notifyListeners();
       return savedTxn;
     } catch (e) {
       debugPrint('Error processing checkout: $e');

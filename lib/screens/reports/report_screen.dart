@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/company_store_provider.dart';
 import '../../providers/transaction_provider.dart';
 
 class ReportScreen extends StatefulWidget {
@@ -22,7 +24,10 @@ class _ReportScreenState extends State<ReportScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<TransactionProvider>().loadTransactions();
+      final auth = context.read<AuthProvider>();
+      final storeId = auth.isAdmin ? null : auth.currentStore?.id;
+      context.read<TransactionProvider>().loadTransactions(storeId: storeId);
+      context.read<CompanyStoreProvider>().loadCompaniesAndStores();
     });
   }
 
@@ -77,6 +82,8 @@ class _ReportScreenState extends State<ReportScreen> {
   @override
   Widget build(BuildContext context) {
     final txnProvider = context.watch<TransactionProvider>();
+    final auth = context.watch<AuthProvider>();
+    final storeProvider = context.watch<CompanyStoreProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -95,6 +102,41 @@ class _ReportScreenState extends State<ReportScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (auth.isAdmin)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(
+                  children: [
+                    const Icon(Icons.storefront_rounded, size: 20, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    const Text('Filter Toko:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<int?>(
+                        value: txnProvider.selectedStoreId,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          const DropdownMenuItem<int?>(
+                            value: null,
+                            child: Text('Semua Toko Cabang'),
+                          ),
+                          ...storeProvider.stores.map((s) => DropdownMenuItem<int?>(
+                            value: s.id,
+                            child: Text(s.name),
+                          )),
+                        ],
+                        onChanged: (selectedStoreId) {
+                          txnProvider.setStoreFilter(selectedStoreId);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             // KPI Summary Cards
             Row(
               children: [
